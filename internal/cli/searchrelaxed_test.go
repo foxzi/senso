@@ -73,3 +73,25 @@ func TestSearchRelaxesQueryWithoutMatches(t *testing.T) {
 		}
 	})
 }
+
+// Предлог в запросе не отсекает чанк, в котором нужное сказано без него;
+// во фразе в кавычках он по-прежнему обязателен.
+func TestSearchIgnoresStopWords(t *testing.T) {
+	dir := mustChdirTree(t)
+	if err := os.WriteFile(filepath.Join(dir, "fee.md"), []byte("Комиссия: оплата картой облагается 3%"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunIndex([]string{"--quiet", "."}); err != nil {
+		t.Fatalf("RunIndex: %v", err)
+	}
+
+	resp := searchV2(t, "комиссию при оплате картой")
+	if resp.Relaxed || len(resp.Results) != 1 {
+		t.Errorf("relaxed=%v, результатов %d; ожидалось false и 1", resp.Relaxed, len(resp.Results))
+	}
+
+	resp = searchV2(t, `"при оплате картой"`)
+	if len(resp.Results) != 0 {
+		t.Errorf("фраза с предлогом дала %d результатов, ожидалось 0", len(resp.Results))
+	}
+}

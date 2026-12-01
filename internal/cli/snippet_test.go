@@ -139,3 +139,16 @@ func TestSnippetAroundMatchAtEnd(t *testing.T) {
 		t.Errorf("совпадение в конце текста не попало в сниппет: %q", got)
 	}
 }
+
+// Служебные слова запроса не участвуют в центрировании: сниппет встаёт на
+// содержательное слово, а не на первый предлог в тексте.
+func TestSnippetAroundSkipsStopWords(t *testing.T) {
+	filler := strings.Repeat("текст в котором нет совпадений ", 40)
+	text := filler + "решение об оплате заказа " + filler
+
+	got := snippetAround(text, "в оплате", 60)
+
+	if !strings.Contains(got, "оплате") {
+		t.Errorf("сниппет центрирован не на слове запроса: %q", got)
+	}
+}

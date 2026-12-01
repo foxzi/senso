@@ -1131,6 +1131,11 @@ query does not pull results away from actual text matches.
   note about it goes to stderr, and `json-v2` sets `"relaxed": true`.
   This applies to the default lexical mode only, and a one-word query
   has nothing to relax;
+- function words outside quotes (prepositions, conjunctions, articles and
+  question words such as `in`, `for`, `the`, `how`, `при`, `для`, `как`)
+  are not required: `payment on delivery` searches for `payment delivery`.
+  Inside a quoted phrase they stay, and a query made only of such words is
+  searched as is, so `"for"` and `for` still find the word itself;
 - a phrase in double quotes matches words strictly adjacent to each other,
   but in any word form the stemmer allows. In the shell, the query's
   double quotes must be wrapped in single quotes, otherwise the shell eats

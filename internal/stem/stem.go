@@ -51,26 +51,60 @@ func QueryAny(s string) string {
 	return strings.Join(parts, " OR ")
 }
 
+// stopWords - служебные слова русского и английского: предлоги, союзы,
+// частицы, артикли и вопросительные слова. В запросе они ничего не говорят
+// о теме, но при строгом "И" отсекают чанк, в котором нужное сказано без
+// них. Слова уже приведены через Fold.
+var stopWords = func() map[string]bool {
+	const list = `
+		а без бы в во где для до же за зачем и из или как когда ко к ли
+		на над не но о об от по под почему при про с со то у что
+		a an and are at be by do does for from how in is of on or the
+		to was what when where which why with`
+	m := make(map[string]bool)
+	for _, w := range strings.Fields(list) {
+		m[w] = true
+	}
+	return m
+}()
+
+// StopWord сообщает, служебное ли это слово (см. stopWords). Слово
+// ожидается уже приведённым через Fold.
+func StopWord(w string) bool {
+	return stopWords[w]
+}
+
 // queryParts разбирает запрос на части выражения MATCH: слова вне кавычек
 // и фразы в кавычках.
+//
+// Служебные слова вне кавычек в выражение не попадают: "оплата при
+// доставке" ищется как "оплата доставке". Во фразе они остаются на месте,
+// а запрос из одних служебных слов ищется как есть - так слово вроде "for"
+// по-прежнему можно найти.
 func queryParts(s string) []string {
-	var parts []string
+	var parts, stops []string
 	rest := Fold(s)
+
+	plain := func(s string) {
+		p, st := plainPart(s)
+		parts = append(parts, p...)
+		stops = append(stops, st...)
+	}
 
 	for {
 		open := strings.IndexByte(rest, '"')
 		if open == -1 {
-			parts = append(parts, plainPart(rest)...)
+			plain(rest)
 			break
 		}
 
-		parts = append(parts, plainPart(rest[:open])...)
+		plain(rest[:open])
 		rest = rest[open+1:]
 
 		close := strings.IndexByte(rest, '"')
 		if close == -1 {
 			// Непарная кавычка: остаток трактуем как обычные токены.
-			parts = append(parts, plainPart(rest)...)
+			plain(rest)
 			break
 		}
 
@@ -80,26 +114,31 @@ func queryParts(s string) []string {
 		rest = rest[close+1:]
 	}
 
+	if len(parts) == 0 {
+		return stops
+	}
 	return parts
 }
 
 // plainPart разбивает текст вне кавычек на слова, каждое оборачивая в свои
-// кавычки. Слово с завершающим "*" не стеммируется — это префиксный поиск,
-// "*" выносится за пределы кавычек.
+// кавычки, и возвращает отдельно обычные слова и служебные (см. stopWords).
+// Слово с завершающим "*" не стеммируется — это префиксный поиск, "*"
+// выносится за пределы кавычек.
 //
 // Tokens() тут не подходит: для неё "*" тоже разделитель, а он должен
 // остаться приклеенным к слову как маркер префикса.
-func plainPart(s string) []string {
-	words := wordsWithStar(s)
-	out := make([]string, 0, len(words))
-	for _, w := range words {
-		if strings.HasSuffix(w, "*") {
-			out = append(out, `"`+strings.TrimSuffix(w, "*")+`"*`)
-			continue
+func plainPart(s string) (parts, stops []string) {
+	for _, w := range wordsWithStar(s) {
+		switch {
+		case strings.HasSuffix(w, "*"):
+			parts = append(parts, `"`+strings.TrimSuffix(w, "*")+`"*`)
+		case StopWord(w):
+			stops = append(stops, `"`+stemToken(w)+`"`)
+		default:
+			parts = append(parts, `"`+stemToken(w)+`"`)
 		}
-		out = append(out, `"`+stemToken(w)+`"`)
 	}
-	return out
+	return parts, stops
 }
 
 // wordsWithStar разбивает строку так же, как Tokens (разделитель — не буква

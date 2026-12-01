@@ -96,8 +96,13 @@ func matchRuneIndex(text, query string) (int, bool) {
 //
 // Кавычки фраз и прочая пунктуация здесь роли не играют: для центрирования
 // сниппета достаточно найти любое слово запроса.
+//
+// Служебные слова (stem.StopWord) пропускаются, как и при поиске: иначе
+// сниппет встал бы на первый попавшийся предлог. Если других слов в запросе
+// нет, берутся они.
 func queryTerms(query string) (exact map[string]bool, prefixes []string) {
 	exact = make(map[string]bool)
+	var stops []string
 	for _, w := range wordsWithStar(stem.Fold(query)) {
 		if base, ok := strings.CutSuffix(w, "*"); ok {
 			if base != "" {
@@ -105,7 +110,16 @@ func queryTerms(query string) (exact map[string]bool, prefixes []string) {
 			}
 			continue
 		}
+		if stem.StopWord(w) {
+			stops = append(stops, w)
+			continue
+		}
 		exact[stem.Stem(w)] = true
+	}
+	if len(exact) == 0 && len(prefixes) == 0 {
+		for _, w := range stops {
+			exact[stem.Stem(w)] = true
+		}
 	}
 	return exact, prefixes
 }
