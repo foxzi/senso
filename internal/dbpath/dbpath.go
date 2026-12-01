@@ -80,6 +80,19 @@ func Create(flagDB, dir string) (string, error) {
 		return "", err
 	}
 
+	return CreateIn(dir)
+}
+
+// InDir возвращает путь к базе каталога dir: dir/.senso/index.db. В отличие
+// от Find не смотрит ни на SENSO_DB, ни на родительские каталоги, поэтому
+// база однозначно привязана к своему каталогу.
+func InDir(dir string) string {
+	return filepath.Join(dir, DirName, FileName)
+}
+
+// CreateIn создаёт в каталоге dir директорию .senso с .gitignore и
+// возвращает путь к базе в ней (см. InDir).
+func CreateIn(dir string) (string, error) {
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
 		return "", err

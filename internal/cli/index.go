@@ -35,19 +35,47 @@ func RunIndex(args []string) error {
 		return err
 	}
 
-	root, err := filepath.Abs(opts.Path)
-	if err != nil {
-		return err
-	}
-
 	s, dbPath, err := openIndexStore(dbCtx, opts)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
 
-	if err := prepareIndexStore(dbCtx, s, opts, root); err != nil {
+	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	rep, err := buildIndex(sigCtx, s, dbPath, opts)
+	if err != nil {
 		return err
+	}
+
+	if !opts.Quiet {
+		cwd, _ := os.Getwd()
+		printIndexSummary(os.Stderr, rep, cwd)
+	}
+	if opts.ReportJSON {
+		if err := printIndexReportJSON(os.Stdout, rep); err != nil {
+			return err
+		}
+	}
+
+	return reportExitError(rep, opts.Strict)
+}
+
+// buildIndex индексирует дерево opts.Path в открытую базу s и возвращает
+// отчёт. В stdout ничего не печатает, в stderr - только прогресс, если не
+// задан opts.Quiet. Отмена stop прерывает обход между файлами: уже
+// обработанные файлы остаются в индексе, отчёт помечается Interrupted.
+func buildIndex(stop context.Context, s *store.Store, dbPath string, opts indexOptions) (*indexReport, error) {
+	dbCtx := context.Background()
+
+	root, err := filepath.Abs(opts.Path)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := prepareIndexStore(dbCtx, s, opts, root); err != nil {
+		return nil, err
 	}
 
 	// Отчёт создаётся до обхода дерева: ошибки чтения каталогов и
@@ -62,48 +90,36 @@ func RunIndex(args []string) error {
 		rep.addExclude(e.Reason)
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	rep.Scanned = len(candidates)
 
 	ix, err := newIndexer(dbCtx, s, opts, rep, root)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	// sigCtx отслеживает только Ctrl+C/SIGTERM между файлами: текущий
-	// файл всегда докатывается до конца, чтобы не оставить индекс в
-	// промежуточном состоянии.
-	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
+	// stop проверяется только между файлами: текущий файл всегда
+	// докатывается до конца, чтобы не оставить индекс в промежуточном
+	// состоянии.
 	start := time.Now()
 	for i, path := range candidates {
-		if sigCtx.Err() != nil {
+		if stop.Err() != nil {
 			rep.Interrupted = true
 			break
 		}
 		if err := ix.processFile(path, i+1, len(candidates)); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
 	if err := ix.finish(dbCtx, candidates); err != nil {
-		return err
+		return nil, err
 	}
 
 	rep.DurationMS = time.Since(start).Milliseconds()
 
-	if !opts.Quiet {
-		printIndexSummary(os.Stderr, rep, ix.cwd)
-	}
-	if opts.ReportJSON {
-		if err := printIndexReportJSON(os.Stdout, rep); err != nil {
-			return err
-		}
-	}
-
-	return reportExitError(rep, opts.Strict)
+	return rep, nil
 }
 
 // openIndexStore находит или создаёт файл базы и открывает его. Для index
