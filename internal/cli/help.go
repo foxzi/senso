@@ -50,6 +50,15 @@ func statusSummary() string {
 	)
 }
 
+// mcpUsageLine и mcpSummary описывают команду mcp для справки.
+func mcpUsageLine() string { return "mcp [flags]" }
+func mcpSummary() string {
+	return i18n.T(
+		"run an MCP server on stdin/stdout with the search, show and status tools",
+		"запустить сервер MCP на stdin/stdout с инструментами search, show и status",
+	)
+}
+
 // checkUsageLine и checkSummary описывают команду check для справки.
 func checkUsageLine() string { return "check [flags] [path]" }
 func checkSummary() string {
@@ -102,6 +111,7 @@ func commandSpecs() []commandSpec {
 		{checkUsageLine(), checkSummary(), checkFlagSet(&checkOptions{})},
 		{rmUsageLine(), rmSummary(), rmFlagSet(&rmOptions{})},
 		{showUsageLine(), showSummary(), showFlagSet(&showOptions{})},
+		{mcpUsageLine(), mcpSummary(), mcpFlagSet(&mcpOptions{})},
 		{versionUsageLine(), versionSummary(), nil},
 		{helpUsageLine(), helpSummary(), nil},
 	}

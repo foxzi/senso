@@ -48,6 +48,8 @@ func run(args []string) int {
 		err = cli.RunRm(rest)
 	case "show":
 		err = cli.RunShow(rest)
+	case "mcp":
+		err = cli.RunMCP(rest)
 	default:
 		fmt.Fprintf(os.Stderr, i18n.T("senso: unknown command %q\n", "senso: неизвестная команда %q\n"), cmd)
 		return 2
