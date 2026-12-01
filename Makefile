@@ -9,7 +9,9 @@ COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 
 MODULE  := senso/internal/version
-LDFLAGS := -X $(MODULE).version=$(VERSION) -X $(MODULE).commit=$(COMMIT) -X $(MODULE).date=$(DATE)
+# -s -w убирают таблицу символов и отладочную информацию: бинарник меньше
+# примерно на треть, на работу программы это не влияет.
+LDFLAGS := -s -w -X $(MODULE).version=$(VERSION) -X $(MODULE).commit=$(COMMIT) -X $(MODULE).date=$(DATE)
 
 DIST ?= dist
 GOARCH := $(shell go env GOARCH)
