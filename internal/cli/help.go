@@ -51,11 +51,11 @@ func statusSummary() string {
 }
 
 // mcpUsageLine и mcpSummary описывают команду mcp для справки.
-func mcpUsageLine() string { return "mcp [flags]" }
+func mcpUsageLine() string { return "mcp [dir]" }
 func mcpSummary() string {
 	return i18n.T(
-		"run an MCP server on stdin/stdout with the search, show and status tools",
-		"запустить сервер MCP на stdin/stdout с инструментами search, show и status",
+		"run an MCP server on stdin/stdout with the index, search, show and status tools; each project folder has its own index in <dir>/.senso",
+		"запустить сервер MCP на stdin/stdout с инструментами index, search, show и status; у каждой папки проекта свой индекс в <dir>/.senso",
 	)
 }
 
@@ -111,7 +111,7 @@ func commandSpecs() []commandSpec {
 		{checkUsageLine(), checkSummary(), checkFlagSet(&checkOptions{})},
 		{rmUsageLine(), rmSummary(), rmFlagSet(&rmOptions{})},
 		{showUsageLine(), showSummary(), showFlagSet(&showOptions{})},
-		{mcpUsageLine(), mcpSummary(), mcpFlagSet(&mcpOptions{})},
+		{mcpUsageLine(), mcpSummary(), mcpFlagSet()},
 		{versionUsageLine(), versionSummary(), nil},
 		{helpUsageLine(), helpSummary(), nil},
 	}
