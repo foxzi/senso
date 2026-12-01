@@ -77,8 +77,8 @@ func searchFlagSet(opts *searchOptions) *flag.FlagSet {
 	// релевантности лексического или семантического поиска: сравнивать его
 	// со score из других режимов нельзя.
 	fs.BoolVar(&opts.Hybrid, "hybrid", false, i18n.T("combine lexical and semantic results (requires --embed index)", "объединить лексический и семантический результаты (нужен индекс с --embed)"))
-	fs.StringVar(&opts.Ollama, "ollama", defaultOllama, i18n.T("Ollama server address (only applies with --semantic)", "адрес сервера Ollama (действует только с --semantic)"))
-	fs.StringVar(&opts.QueryPrefix, "query-prefix", "", i18n.T("prefix for the search query (only applies with --semantic); defaults to the prefix saved during indexing (senso index --embed --query-prefix)", "префикс для поискового запроса (действует только с --semantic); по умолчанию берётся префикс, сохранённый при индексации (senso index --embed --query-prefix)"))
+	fs.StringVar(&opts.Ollama, "ollama", defaultOllama, i18n.T("Ollama server address (only applies with --semantic and --hybrid)", "адрес сервера Ollama (действует только с --semantic и --hybrid)"))
+	fs.StringVar(&opts.QueryPrefix, "query-prefix", "", i18n.T("prefix for the search query (only applies with --semantic and --hybrid); defaults to the prefix saved during indexing (senso index --embed --query-prefix)", "префикс для поискового запроса (действует только с --semantic и --hybrid); по умолчанию берётся префикс, сохранённый при индексации (senso index --embed --query-prefix)"))
 	return fs
 }
 
