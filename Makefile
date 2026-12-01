@@ -36,10 +36,10 @@ version:
 clean:
 	rm -rf bin $(DIST)
 # Локальная сборка пакетов для текущей архитектуры.
-# Требуется nfpm: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+# Требуется nfpm: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.47.0
 package: build
 	@command -v nfpm >/dev/null 2>&1 || { \
-		echo "nfpm not found: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest"; \
+		echo "nfpm not found: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.47.0"; \
 		exit 1; }
 	mkdir -p $(DIST)
 	VERSION=$(PKGVERSION) ARCH=$(GOARCH) nfpm package -f packaging/nfpm.yaml -p deb -t $(DIST)/
