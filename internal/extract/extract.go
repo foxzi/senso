@@ -95,10 +95,17 @@ type archive struct {
 }
 
 // zipOpen открывает zip-архив, лежащий в памяти.
+//
+// Имена записей приводятся к прямому слэшу: часть программ под Windows
+// пишет их через обратный ("word\document.xml"), и такой документ иначе
+// выглядел бы архивом без нужных файлов.
 func zipOpen(data []byte) (*archive, error) {
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, err
+	}
+	for _, f := range z.File {
+		f.Name = strings.ReplaceAll(f.Name, `\`, "/")
 	}
 	return &archive{Reader: z, left: max(unpackFloor, unpackRatio*int64(len(data)))}, nil
 }

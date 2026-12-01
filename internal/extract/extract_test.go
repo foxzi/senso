@@ -114,6 +114,19 @@ func TestTextDocx(t *testing.T) {
 	}
 }
 
+// Документ, в котором имена записей архива записаны через обратный слэш
+// (так делают некоторые программы под Windows), читается как обычный.
+func TestTextDocxBackslashEntryNames(t *testing.T) {
+	body := `<w:document ` + docxNS + `><w:body><w:p><w:r><w:t>Text</w:t></w:r></w:p></w:body></w:document>`
+	got, err := Text("a.docx", buildZip(t, `word\document.xml`, body))
+	if err != nil {
+		t.Fatalf("Text() вернул ошибку: %v", err)
+	}
+	if got != "Text" {
+		t.Errorf("Text() = %q, хотим %q", got, "Text")
+	}
+}
+
 func TestTextDocxErrors(t *testing.T) {
 	t.Run("отсутствие word/document.xml в архиве", func(t *testing.T) {
 		data := buildZip(t, "word/other.xml", "<x/>")
