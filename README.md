@@ -7,8 +7,9 @@ optional semantic search mode is available through a local Ollama server,
 if you want vector search on top of the lexical index.
 
 senso is designed to be used both interactively and as a tool for coding
-agents: it has a stable JSON output mode, absolute paths in results, and
-predictable exit codes.
+agents: it has a stable JSON output mode, absolute paths in results,
+predictable exit codes, and a built-in [MCP](https://modelcontextprotocol.io)
+server.
 
 ## Key features
 
@@ -19,6 +20,9 @@ predictable exit codes.
   Unicode-aware tokenization, prefix queries (`поиск*`), and Snowball
   stemming per token (`файл` matches `файлам`/`файлов`, `search` matches
   `searching`).
+- Questions can be typed as they are: prepositions, articles and question
+  words outside quotes are not required to match, and a lexical query that
+  matches nothing is retried with any of its words (reported as `relaxed`).
 - Phrase search in double quotes (`senso search '"поиск файлов"'`) — words
   must be adjacent, but any word form is matched.
 - Result filters for `search`: `--path`, `--ext`, `--exclude`, `--root`,
@@ -36,22 +40,26 @@ predictable exit codes.
   `index` refuses to run with different values (remove `.senso` to change
   them).
 - Incremental indexing: unchanged files are skipped by mtime/size, changed
-  content is detected by a content hash.
+  content is detected by a content hash, and files gone from disk are
+  removed from the index.
 - Indexes `.docx`, `.odt`, `.ods`, `.odp`, `.xlsx`, `.pptx`, `.rtf`, `.fb2`,
   `.ipynb` and `.epub` documents out of the box — text is extracted with the standard library, no
   external converters required.
 - Respects `.gitignore` by default (can be disabled).
 - Index is stored in a hidden `.senso` directory, found automatically by
   walking up the directory tree (like `.git`).
-- JSON output for `search` and `status`, convenient for scripting and agents.
-- Output is English by default; it switches to Russian based on the
-  `SENSO_LANG`/`LC_ALL`/`LC_MESSAGES`/`LANG` locale, or `SENSO_LANG`
-  explicitly (JSON output is unaffected).
+- JSON output for `search`, `show`, `status`, `check` and the `index`
+  report, convenient for scripting and agents.
+- MCP server (`senso mcp`) with the tools `index`, `search`, `show` and
+  `status`; every project folder gets its own index.
+- Output is English by default; it switches to Russian when the first set
+  variable of `SENSO_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANG` names a Russian
+  locale (JSON output is unaffected).
 
 ## Install
 
 Prebuilt Linux packages and archives for `amd64` and `arm64` are attached to
-every [release](https://github.com/foxzi/senso/releases):
+every [release](https://github.com/nemoagent/senso/releases):
 
 ```sh
 sudo dpkg -i senso_<version>_<arch>.deb        # Debian, Ubuntu
@@ -84,11 +92,13 @@ make install # installs the binary
 ## Quick start
 
 ```sh
-make build
-./bin/senso index .              # build/update the index for the current directory
-./bin/senso search "query text"  # search the index
-./bin/senso status                # show index statistics
+cd /path/to/project
+senso index .              # build/update the index for the current directory
+senso search "query text"  # search the index
+senso status               # show index statistics
 ```
+
+When built from source with `make build`, the binary is `./bin/senso`.
 
 The first `index` run creates `./.senso/index.db` (unless `--db` or
 `SENSO_DB` says otherwise) and writes a `.gitignore` inside `.senso` so the
@@ -115,17 +125,34 @@ senso show --json '/docs/specification.docx#4'  # read the stored chunk text by 
 senso check --quiet || senso index .            # reindex only when the index is out of date
 ```
 
+## Using senso with AI agents
+
 `senso mcp [dir]` exposes the tools `index`, `search`, `show` and `status` to
 MCP clients. Every project folder has its own index in `<dir>/.senso/index.db`,
-so one server can serve many projects; see
-[`docs/en/usage.md`](docs/en/usage.md#senso-mcp-dir).
+so one server can serve many projects without mixing them: the agent passes
+the project folder as `dir` in every call.
 
-The recommended loop for an AI agent is `search` -> `show` -> read the file,
-described in "Using senso from a local AI agent"
+```json
+{
+  "mcpServers": {
+    "senso": {
+      "command": "senso",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Details are in [`docs/en/usage.md`](docs/en/usage.md#senso-mcp-dir).
+
+Agents without MCP call the CLI. The recommended loop is `search` -> `show`
+-> read the file, described in "Using senso from a local AI agent"
 ([ru](docs/ru/usage.md#использование-из-локального-ии-агента),
-[en](docs/en/usage.md#using-senso-from-a-local-ai-agent)).
+[en](docs/en/usage.md#using-senso-from-a-local-ai-agent)). A ready-made agent
+skill with the same instructions is in
+[`skills/senso/SKILL.md`](skills/senso/SKILL.md).
 
-See detailed usage and architecture docs:
+## Documentation
 
 - Russian: [`docs/ru/usage.md`](docs/ru/usage.md), [`docs/ru/architecture.md`](docs/ru/architecture.md), [`docs/ru/release.md`](docs/ru/release.md)
 - English: [`docs/en/usage.md`](docs/en/usage.md), [`docs/en/architecture.md`](docs/en/architecture.md), [`docs/en/release.md`](docs/en/release.md)
