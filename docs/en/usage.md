@@ -1136,6 +1136,10 @@ query does not pull results away from actual text matches.
   are not required: `payment on delivery` searches for `payment delivery`.
   Inside a quoted phrase they stay, and a query made only of such words is
   searched as is, so `"for"` and `for` still find the word itself;
+- a compound word — several words written without spaces, such as
+  `tasks.task.list`, `client_max_body_size` or `docs/usage.md` — requires
+  all of its words, and chunks where they stand next to each other rank
+  first, so an exact identifier does not need quotes;
 - a phrase in double quotes matches words strictly adjacent to each other,
   but in any word form the stemmer allows. In the shell, the query's
   double quotes must be wrapped in single quotes, otherwise the shell eats

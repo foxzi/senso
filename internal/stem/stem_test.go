@@ -85,19 +85,26 @@ func TestQuery(t *testing.T) {
 		in   string
 		want string
 	}{
-		{"поиск файлов", `"поиск" "файл"`},
+		{"поиск файлов", `"поиск" AND "файл"`},
 		{`"поиск файлов"`, `"поиск файл"`},
 		{"поис*", `"поис"*`},
 		{"(файлам)", `"файл"`},
 		{"", ""},
 		{"!!!", ""},
 		// Служебные слова вне кавычек в выражение не попадают.
-		{"оплата при доставке", `"оплат" "доставк"`},
-		{"how to rotate the keys", `"rotat" "key"`},
+		{"оплата при доставке", `"оплат" AND "доставк"`},
+		{"how to rotate the keys", `"rotat" AND "key"`},
 		// Во фразе, с префиксом и в запросе из одних служебных слов остаются.
 		{`"оплата при доставке"`, `"оплат при доставк"`},
-		{"при* оплате", `"при"* "оплат"`},
-		{"for in", `"for" "in"`},
+		{"при* оплате", `"при"* AND "оплат"`},
+		{"for in", `"for" AND "in"`},
+		// Составное слово: нужны все его слова, а стоящие подряд весят больше.
+		{"tasks.task.list", `("task task list" OR ("task" AND "task" AND "list"))`},
+		{"вызов replace_file", `"выз" AND ("replac file" OR ("replac" AND "file"))`},
+		// Служебное слово внутри составного остаётся его частью.
+		{"how-to", `("how to" OR ("how" AND "to"))`},
+		// Со звёздочкой слова разбираются по отдельности.
+		{"tasks.li*", `"task" AND "li"*`},
 	}
 	for _, c := range cases {
 		if got := Query(c.in); got != c.want {
@@ -113,7 +120,7 @@ func TestQueryUnclosedQuoteDoesNotPanic(t *testing.T) {
 		}
 	}()
 	got := Query(`поиск "файлов`)
-	want := `"поиск" "файл"`
+	want := `"поиск" AND "файл"`
 	if got != want {
 		t.Errorf("Query(unclosed) = %q, want %q", got, want)
 	}

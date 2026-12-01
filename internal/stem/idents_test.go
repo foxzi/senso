@@ -68,6 +68,9 @@ func TestIdentsMatchesQuery(t *testing.T) {
 	for _, q := range queries {
 		t.Run(q, func(t *testing.T) {
 			for _, token := range Tokens(Query(q)) {
+				if token == "AND" || token == "OR" {
+					continue // операторы выражения MATCH, не слова
+				}
 				if !hasToken(indexed, token) {
 					t.Errorf("токен %q запроса %q не найден в ids %q", token, q, indexed)
 				}

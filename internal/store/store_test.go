@@ -1080,3 +1080,30 @@ func TestSearchLexicalAny(t *testing.T) {
 		t.Errorf("запрос из одного слова вернул %d результатов, ожидалось 0", len(single))
 	}
 }
+
+// Идентификатор, записанный через точки, находит чанки со всеми его
+// словами, но точное вхождение ставит выше чанка, где слова разбросаны.
+func TestSearchLexicalCompoundWordPrefersAdjacent(t *testing.T) {
+	s := mustOpenInit(t, "", 0)
+	ctx := context.Background()
+
+	scattered := strings.Repeat("the task list shows every task of the list; ", 5)
+	exact := "call tasks.task.list to fetch them"
+	if err := s.ReplaceFile(ctx, "/root/a.txt", 1, 10, "hashA", chunksOf(scattered), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReplaceFile(ctx, "/root/b.txt", 1, 10, "hashB", chunksOf(exact), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	results, err := s.SearchLexical(ctx, "tasks.task.list", 10)
+	if err != nil {
+		t.Fatalf("SearchLexical вернул ошибку: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("SearchLexical вернул %d результатов, ожидалось 2", len(results))
+	}
+	if results[0].Path != "/root/b.txt" {
+		t.Errorf("первым идёт %q, ожидалось точное вхождение (/root/b.txt)", results[0].Path)
+	}
+}

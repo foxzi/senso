@@ -37,7 +37,7 @@ func Text(s string) string {
 // Query превращает пользовательский запрос в выражение для FTS5 MATCH:
 // чанк должен содержать все слова и фразы запроса.
 func Query(s string) string {
-	return strings.Join(queryParts(s), " ")
+	return strings.Join(queryParts(s), " AND ")
 }
 
 // QueryAny - смягчённый вариант Query: чанку достаточно содержать хотя бы
@@ -128,17 +128,47 @@ func queryParts(s string) []string {
 // Tokens() тут не подходит: для неё "*" тоже разделитель, а он должен
 // остаться приклеенным к слову как маркер префикса.
 func plainPart(s string) (parts, stops []string) {
-	for _, w := range wordsWithStar(s) {
-		switch {
-		case strings.HasSuffix(w, "*"):
-			parts = append(parts, `"`+strings.TrimSuffix(w, "*")+`"*`)
-		case StopWord(w):
-			stops = append(stops, `"`+stemToken(w)+`"`)
-		default:
-			parts = append(parts, `"`+stemToken(w)+`"`)
+	for _, field := range strings.Fields(s) {
+		words := wordsWithStar(field)
+		if c := compoundPart(words); c != "" {
+			parts = append(parts, c)
+			continue
+		}
+		for _, w := range words {
+			switch {
+			case strings.HasSuffix(w, "*"):
+				parts = append(parts, `"`+strings.TrimSuffix(w, "*")+`"*`)
+			case StopWord(w):
+				stops = append(stops, `"`+stemToken(w)+`"`)
+			default:
+				parts = append(parts, `"`+stemToken(w)+`"`)
+			}
 		}
 	}
 	return parts, stops
+}
+
+// compoundPart строит часть выражения для составного слова - нескольких
+// слов, написанных без пробела через знаки: "tasks.task.list",
+// "client_max_body_size", "docs/usage.md". Чанк по-прежнему обязан
+// содержать все его слова, но вариант, где они стоят подряд, добавлен
+// отдельной фразой: у фразы свой вес в bm25, и точное вхождение
+// идентификатора встаёт выше чанков, где те же слова разбросаны по тексту.
+//
+// Возвращает пустую строку, если слово одно или в нём есть префикс со
+// звёздочкой: такие слова разбираются по отдельности.
+func compoundPart(words []string) string {
+	if len(words) < 2 {
+		return ""
+	}
+	stems := make([]string, len(words))
+	for i, w := range words {
+		if strings.HasSuffix(w, "*") {
+			return ""
+		}
+		stems[i] = stemToken(w)
+	}
+	return `("` + strings.Join(stems, " ") + `" OR ("` + strings.Join(stems, `" AND "`) + `"))`
 }
 
 // wordsWithStar разбивает строку так же, как Tokens (разделитель — не буква

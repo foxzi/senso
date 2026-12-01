@@ -53,7 +53,11 @@ Why this order:
 
 - Default (lexical) wins for identifiers, file names and exact terms.
   Identifiers are normalized: `senso search "replace file"` finds
-  `ReplaceFile`, `replace_file` and `replace-file`.
+  `ReplaceFile`, `replace_file` and `replace-file`. Write dotted names
+  and paths as they are (`tasks.task.list`): exact occurrences rank first.
+- Prepositions, articles and question words in a query are ignored, so a
+  natural-language question works as typed; quote a phrase to require
+  them (`"for loop"`).
 - A question in your own words works better with `--hybrid` (requires an
   index built with `senso index --embed`; if vectors are missing you get
   the `no_vectors` error — fall back to lexical, do not try to build
