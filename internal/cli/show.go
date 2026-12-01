@@ -131,20 +131,7 @@ func RunShow(args []string) error {
 	}
 	defer s.Close()
 
-	chunks, err := s.Chunks(ctx, opts.Path, opts.Seq-opts.Before, opts.Seq+opts.After)
-	if err != nil {
-		return err
-	}
-	if !hasSeq(chunks, opts.Seq) {
-		return showChunkNotFoundError(ctx, s, opts.Path, opts.Seq)
-	}
-
-	// Проверка свежести не блокирует вывод: агенту полезнее получить
-	// сохранённый в индексе текст с пометкой "stale", чем ошибку - решение
-	// о переиндексации в любом случае принимает не эта команда, а senso
-	// index. Поэтому расхождение только предупреждает через stderr и
-	// отражается в JSON, код выхода остаётся 0.
-	stale, reason, err := checkStale(ctx, opts.Path, s)
+	chunks, stale, reason, err := loadShow(ctx, s, opts)
 	if err != nil {
 		return err
 	}
@@ -157,6 +144,31 @@ func RunShow(args []string) error {
 	}
 	printShowText(chunks)
 	return nil
+}
+
+// loadShow читает из индекса чанк opts.Seq файла opts.Path с соседями и
+// проверяет, не изменился ли файл на диске после индексации. Ничего не
+// печатает.
+//
+// Проверка свежести не блокирует вывод: агенту полезнее получить
+// сохранённый в индексе текст с пометкой "stale", чем ошибку - решение
+// о переиндексации в любом случае принимает не эта команда, а senso
+// index. Поэтому расхождение возвращается признаком stale, а не ошибкой:
+// show печатает предупреждение в stderr и отражает его в JSON, код выхода
+// остаётся 0.
+func loadShow(ctx context.Context, s *store.Store, opts showOptions) (chunks []store.Result, stale bool, reason string, err error) {
+	chunks, err = s.Chunks(ctx, opts.Path, opts.Seq-opts.Before, opts.Seq+opts.After)
+	if err != nil {
+		return nil, false, "", err
+	}
+	if !hasSeq(chunks, opts.Seq) {
+		return nil, false, "", showChunkNotFoundError(ctx, s, opts.Path, opts.Seq)
+	}
+	stale, reason, err = checkStale(ctx, opts.Path, s)
+	if err != nil {
+		return nil, false, "", err
+	}
+	return chunks, stale, reason, nil
 }
 
 // hasSeq сообщает, есть ли среди chunks элемент с номером seq.
@@ -282,6 +294,16 @@ type showJSON struct {
 // в ответе можно тут же передать обратно в show без изменений, даже если
 // пользователь указал относительный путь.
 func printShowJSON(path string, seq int, chunks []store.Result, stale bool, reason string) error {
+	data, err := json.MarshalIndent(newShowJSON(path, seq, chunks, stale, reason), "", "  ")
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(data))
+	return nil
+}
+
+// newShowJSON собирает ответ show в формате JSON.
+func newShowJSON(path string, seq int, chunks []store.Result, stale bool, reason string) showJSON {
 	out := showJSON{
 		Ref:         fmt.Sprintf("%s#%d", path, seq),
 		Path:        path,
@@ -299,10 +321,5 @@ func printShowJSON(path string, seq int, chunks []store.Result, stale bool, reas
 			Text:      c.Text,
 		})
 	}
-	data, err := json.MarshalIndent(out, "", "  ")
-	if err != nil {
-		return err
-	}
-	fmt.Println(string(data))
-	return nil
+	return out
 }

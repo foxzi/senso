@@ -55,20 +55,10 @@ func RunStatus(args []string) error {
 	}
 	defer s.Close()
 
-	stats, err := s.Stats(ctx)
+	stats, dbSize, params, err := loadStatus(ctx, s, path)
 	if err != nil {
 		return err
 	}
-
-	var dbSize int64
-	if info, err := os.Stat(path); err == nil {
-		dbSize = info.Size()
-	}
-
-	// Параметры нарезки нужны, чтобы повторную индексацию можно было
-	// запустить теми же флагами: index отвергает другие. В базах, созданных
-	// до появления этих ключей, их нет - тогда строка просто не печатается.
-	params, _, _ := loadChunkParams(ctx, s)
 
 	if opts.JSON {
 		return printStatusJSON(path, dbSize, stats, params)
@@ -98,7 +88,17 @@ type statusJSON struct {
 
 // printStatusJSON печатает статистику одним JSON-объектом.
 func printStatusJSON(path string, dbSize int64, stats store.Stats, params chunkParams) error {
-	out := statusJSON{
+	data, err := json.MarshalIndent(newStatusJSON(path, dbSize, stats, params), "", "  ")
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(data))
+	return nil
+}
+
+// newStatusJSON собирает ответ status в формате JSON.
+func newStatusJSON(path string, dbSize int64, stats store.Stats, params chunkParams) statusJSON {
+	return statusJSON{
 		DB:        path,
 		Root:      stats.Root,
 		Mode:      indexModeCode(stats),
@@ -115,12 +115,24 @@ func printStatusJSON(path string, dbSize int64, stats store.Stats, params chunkP
 		Overlap:   params.Overlap,
 		Roots:     stats.Roots,
 	}
-	data, err := json.MarshalIndent(out, "", "  ")
+}
+
+// loadStatus читает из открытой базы path статистику индекса, размер файла
+// базы и параметры нарезки. Ничего не печатает.
+//
+// Параметры нарезки нужны, чтобы повторную индексацию можно было
+// запустить теми же флагами: index отвергает другие. В базах, созданных
+// до появления этих ключей, их нет - тогда они остаются пустыми.
+func loadStatus(ctx context.Context, s *store.Store, path string) (stats store.Stats, dbSize int64, params chunkParams, err error) {
+	stats, err = s.Stats(ctx)
 	if err != nil {
-		return err
+		return store.Stats{}, 0, chunkParams{}, err
 	}
-	fmt.Println(string(data))
-	return nil
+	if info, err := os.Stat(path); err == nil {
+		dbSize = info.Size()
+	}
+	params, _, _ = loadChunkParams(ctx, s)
+	return stats, dbSize, params, nil
 }
 
 // indexModeCode возвращает машиночитаемый код режима индекса для JSON:

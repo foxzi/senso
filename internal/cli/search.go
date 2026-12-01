@@ -97,40 +97,51 @@ func parseSearchArgs(args []string) (searchOptions, error) {
 	}
 
 	opts.Query = strings.Join(rest, " ")
-	if opts.Query == "" {
-		return searchOptions{}, usagef("%s", i18n.T("search: query text is required", "search: требуется текст запроса"))
-	}
-	if opts.K <= 0 {
-		return searchOptions{}, usagef("%s", i18n.T("-k must be greater than 0", "-k должен быть больше 0"))
-	}
-	if opts.Snippet < 0 {
-		return searchOptions{}, usagef("%s", i18n.T("--snippet cannot be negative", "--snippet не может быть отрицательным"))
-	}
-	if opts.JSON && opts.PathsOnly {
-		return searchOptions{}, usagef("%s", i18n.T("--json and --paths-only cannot be used together", "--json и --paths-only нельзя использовать одновременно"))
-	}
-	if opts.Format != "" {
-		if opts.JSON || opts.PathsOnly {
-			return searchOptions{}, usagef("%s", i18n.T("--format cannot be combined with --json or --paths-only", "--format нельзя использовать вместе с --json или --paths-only"))
-		}
-		if !containsString(searchFormats, opts.Format) {
-			return searchOptions{}, usagef(i18n.T("--format %q is unknown, expected one of: %s", "--format %q неизвестен, ожидается одно из: %s"), opts.Format, strings.Join(searchFormats, ", "))
-		}
-	}
-	if opts.Semantic && opts.Hybrid {
-		return searchOptions{}, usagef("%s", i18n.T("use either --semantic or --hybrid, not both", "укажите либо --semantic, либо --hybrid, но не оба"))
-	}
-	if opts.MaxPerFile < 0 {
-		return searchOptions{}, usagef("%s", i18n.T("--max-per-file cannot be negative", "--max-per-file не может быть отрицательным"))
-	}
-	if err := validateGlobs("path", opts.Path); err != nil {
-		return searchOptions{}, err
-	}
-	if err := validateGlobs("exclude", opts.Exclude); err != nil {
+	if err := validateSearchOptions(opts); err != nil {
 		return searchOptions{}, err
 	}
 
 	return opts, nil
+}
+
+// validateSearchOptions проверяет уже заполненные параметры поиска. Общая
+// для search и для инструмента search сервера MCP, у которого параметры
+// приходят не из флагов.
+func validateSearchOptions(opts searchOptions) error {
+	if opts.Query == "" {
+		return usagef("%s", i18n.T("search: query text is required", "search: требуется текст запроса"))
+	}
+	if opts.K <= 0 {
+		return usagef("%s", i18n.T("-k must be greater than 0", "-k должен быть больше 0"))
+	}
+	if opts.Snippet < 0 {
+		return usagef("%s", i18n.T("--snippet cannot be negative", "--snippet не может быть отрицательным"))
+	}
+	if opts.JSON && opts.PathsOnly {
+		return usagef("%s", i18n.T("--json and --paths-only cannot be used together", "--json и --paths-only нельзя использовать одновременно"))
+	}
+	if opts.Format != "" {
+		if opts.JSON || opts.PathsOnly {
+			return usagef("%s", i18n.T("--format cannot be combined with --json or --paths-only", "--format нельзя использовать вместе с --json или --paths-only"))
+		}
+		if !containsString(searchFormats, opts.Format) {
+			return usagef(i18n.T("--format %q is unknown, expected one of: %s", "--format %q неизвестен, ожидается одно из: %s"), opts.Format, strings.Join(searchFormats, ", "))
+		}
+	}
+	if opts.Semantic && opts.Hybrid {
+		return usagef("%s", i18n.T("use either --semantic or --hybrid, not both", "укажите либо --semantic, либо --hybrid, но не оба"))
+	}
+	if opts.MaxPerFile < 0 {
+		return usagef("%s", i18n.T("--max-per-file cannot be negative", "--max-per-file не может быть отрицательным"))
+	}
+	if err := validateGlobs("path", opts.Path); err != nil {
+		return err
+	}
+	if err := validateGlobs("exclude", opts.Exclude); err != nil {
+		return err
+	}
+
+	return nil
 }
 
 // RunSearch реализует подкоманду "search": находит чанки, релевантные
@@ -164,21 +175,9 @@ func runSearch(ctx context.Context, opts searchOptions) error {
 	}
 	defer s.Close()
 
-	roots, err := s.Roots(ctx)
+	results, filter, relaxed, err := findResults(ctx, s, opts)
 	if err != nil {
 		return err
-	}
-	filter, err := newResultFilter(opts.Path, opts.Ext, opts.Exclude, opts.Root, roots)
-	if err != nil {
-		return err
-	}
-
-	results, relaxed, err := runSearchQuery(ctx, s, opts, filter)
-	if err != nil {
-		return err
-	}
-	if len(results) > opts.K {
-		results = results[:opts.K]
 	}
 
 	// json-v2 несёт предупреждения о свежести внутри ответа, остальным
@@ -206,6 +205,29 @@ func runSearch(ctx context.Context, opts searchOptions) error {
 		printSearchText(results, opts.Query, opts.Snippet)
 	}
 	return nil
+}
+
+// findResults выполняет запрос opts по открытому индексу и возвращает не
+// более opts.K результатов, фильтр, которым они отобраны, и признак
+// смягчённого запроса. Ничего не печатает.
+func findResults(ctx context.Context, s *store.Store, opts searchOptions) ([]store.Result, *resultFilter, bool, error) {
+	roots, err := s.Roots(ctx)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	filter, err := newResultFilter(opts.Path, opts.Ext, opts.Exclude, opts.Root, roots)
+	if err != nil {
+		return nil, nil, false, err
+	}
+
+	results, relaxed, err := runSearchQuery(ctx, s, opts, filter)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if len(results) > opts.K {
+		results = results[:opts.K]
+	}
+	return results, filter, relaxed, nil
 }
 
 // outputFormat возвращает итоговый формат вывода. --format задаёт его
