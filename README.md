@@ -70,6 +70,14 @@ tar -xzf senso_<version>_linux_<arch>.tar.gz   # any distribution
 Checksums for all files are published in `SHA256SUMS`. To build from source
 instead, see the requirements below.
 
+To let an AI agent install senso for you, give it this link and ask it to
+follow the instructions — it installs the latest release into `~/.local/bin`
+without `sudo` and connects the MCP server or the skill:
+
+```
+https://raw.githubusercontent.com/nemoagent/senso/main/docs/en/install.md
+```
+
 ## Requirements
 
 - Go (see `go.mod` for the exact version).
@@ -154,8 +162,8 @@ skill with the same instructions is in
 
 ## Documentation
 
-- Russian: [`docs/ru/usage.md`](docs/ru/usage.md), [`docs/ru/architecture.md`](docs/ru/architecture.md), [`docs/ru/release.md`](docs/ru/release.md)
-- English: [`docs/en/usage.md`](docs/en/usage.md), [`docs/en/architecture.md`](docs/en/architecture.md), [`docs/en/release.md`](docs/en/release.md)
+- Russian: [`docs/ru/usage.md`](docs/ru/usage.md), [`docs/ru/architecture.md`](docs/ru/architecture.md), [`docs/ru/release.md`](docs/ru/release.md), [`docs/ru/install.md`](docs/ru/install.md)
+- English: [`docs/en/usage.md`](docs/en/usage.md), [`docs/en/architecture.md`](docs/en/architecture.md), [`docs/en/release.md`](docs/en/release.md), [`docs/en/install.md`](docs/en/install.md)
 
 ## Optional semantic search
 
