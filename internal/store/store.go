@@ -165,9 +165,9 @@ func (s *Store) CheckSchema(ctx context.Context) error {
 	return nil
 }
 
-// Initialized сообщает, создана ли в базе схема. Файл базы без схемы
-// остаётся после index --embed, прерванного до первого эмбеддинга: схема
-// создаётся только когда известна размерность векторов.
+// Initialized сообщает, создана ли в базе схема. Файл базы без схемы - это
+// пустой файл или база, которую index не успел подготовить: команды чтения
+// считают такой индекс непостроенным.
 func (s *Store) Initialized(ctx context.Context) (bool, error) {
 	return s.tableExists(ctx, "meta")
 }
