@@ -85,11 +85,14 @@
 - **`internal/vecext`** — wires the sqlite-vec extension into the cgo
   driver `mattn/go-sqlite3` within a single process/connection.
 - **`internal/cli`** — implementation of the subcommands (`index`,
-  `search`, `status`, `check`, `rm`, `show`): flag parsing, incremental re-index
+  `search`, `status`, `check`, `rm`, `show`, `mcp`): flag parsing, incremental re-index
   decisions, filtering `search` results by
   `--path`/`--ext`/`--exclude`/`--root`, post-processing the result list
   (`--deduplicate`, `--max-per-file`), human-readable and JSON output
-  formatting.
+  formatting. `mcp.go` serves the `search`, `show` and `status` tools over
+  MCP on stdin/stdout through the official Go SDK
+  (`github.com/modelcontextprotocol/go-sdk`), reusing the same functions and
+  JSON structures as the commands of the same name.
 - **`internal/i18n`** — picks the language of human-readable output
   (`Detect` reads `SENSO_LANG`/`LC_ALL`/`LC_MESSAGES`/`LANG`, `Set`
   applies it at startup, `T`/`Tf` pick and format a string). There is no

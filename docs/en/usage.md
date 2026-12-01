@@ -916,6 +916,61 @@ otherwise it would linger in `status` with zero files. Roots nested
 inside the removed path are dropped as well; an ancestor root is kept,
 since it may still contain files that were not touched by the removal.
 
+### `senso mcp [flags]`
+
+Runs a [Model Context Protocol](https://modelcontextprotocol.io) server on
+stdin/stdout, so an MCP client (an editor or an agent) can search the index
+through tool calls instead of running the CLI. The server is built on the
+official Go SDK, `github.com/modelcontextprotocol/go-sdk`, and runs until the
+client closes stdin. Positional arguments are a usage error (exit code 2).
+
+Flags:
+
+| Flag | Default | Purpose |
+|---|---|---|
+| `--db <file>` | `""` | path to the database file |
+
+The server only reads the index; it never builds or updates it. Indexing
+stays with `senso index`, and there are no `index`, `rm` or `check` tools.
+
+The database is looked up on every call the same way as for the other
+commands: `--db`, then the `SENSO_DB` variable, then `.senso/index.db`
+walking up from the working directory. The client chooses the server's
+working directory, so pass `--db` with an absolute path in the client
+configuration. An index created or updated after the server started is
+visible without restarting it.
+
+Tools (all are marked `readOnlyHint`):
+
+| Tool | Arguments | Response |
+|---|---|---|
+| `search` | `query` (required); `k` (default `10`); `mode`: `lexical` (default), `semantic` or `hybrid`; `path`, `ext`, `exclude` (comma-separated lists, as in the `search` flags); `max_per_file` | the same as `senso search --format json-v2`, including `relaxed`, `warnings` and `truncated` |
+| `show` | `ref` (required, `path#chunk` from a `search` result); `before`; `after` | the same as `senso show --json` |
+| `status` | none | the same as `senso status --json` |
+
+The `semantic` and `hybrid` modes need an index built with
+`senso index --embed` and a reachable Ollama server (the address comes from
+`OLLAMA_HOST`, otherwise `http://localhost:11434`); the tool has no argument
+for the address.
+
+Client configuration example (the `mcpServers` format used by Claude Desktop
+and other clients):
+
+```json
+{
+  "mcpServers": {
+    "senso": {
+      "command": "senso",
+      "args": ["mcp", "--db", "/abs/path/to/project/.senso/index.db"]
+    }
+  }
+}
+```
+
+Errors (no index, unknown `mode`, invalid glob, no such chunk, no vectors for
+`semantic`/`hybrid`) are returned as a tool error (`isError` with a text
+message); the session is not interrupted.
+
 ### `senso version` and `senso help`
 
 `senso version` (as well as `senso --version`) prints the build version

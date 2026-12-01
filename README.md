@@ -104,6 +104,7 @@ index is never committed by accident.
 | `status` | show index statistics (files, chunks, mode, size)       |
 | `check`  | check whether the index is up to date (exit code 3 if not) |
 | `rm`     | remove a file or a subtree from the index (disk untouched) |
+| `mcp`    | run an MCP server (tools `search`, `show`, `status`) on stdin/stdout |
 | `version`| print the binary version                               |
 | `help`   | print top-level usage                                   |
 
@@ -113,6 +114,9 @@ Run `senso <command> --help` for the full list of flags with their defaults.
 senso show --json '/docs/specification.docx#4'  # read the stored chunk text by search reference
 senso check --quiet || senso index .            # reindex only when the index is out of date
 ```
+
+`senso mcp` exposes `search`, `show` and `status` to MCP clients as read-only
+tools; see [`docs/en/usage.md`](docs/en/usage.md#senso-mcp-flags).
 
 The recommended loop for an AI agent is `search` -> `show` -> read the file,
 described in "Using senso from a local AI agent"
