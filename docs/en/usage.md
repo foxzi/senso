@@ -916,60 +916,103 @@ otherwise it would linger in `status` with zero files. Roots nested
 inside the removed path are dropped as well; an ancestor root is kept,
 since it may still contain files that were not touched by the removal.
 
-### `senso mcp [flags]`
+### `senso mcp [dir]`
 
 Runs a [Model Context Protocol](https://modelcontextprotocol.io) server on
-stdin/stdout, so an MCP client (an editor or an agent) can search the index
-through tool calls instead of running the CLI. The server is built on the
-official Go SDK, `github.com/modelcontextprotocol/go-sdk`, and runs until the
-client closes stdin. Positional arguments are a usage error (exit code 2).
+stdin/stdout, so an MCP client (an editor or an agent) can index a project and
+search it through tool calls instead of running the CLI. The server is built
+on the official Go SDK, `github.com/modelcontextprotocol/go-sdk`, and runs
+until the client closes stdin.
 
-Flags:
+Every project folder has its own index, always `<dir>/.senso/index.db`.
+Unlike the other commands, the server does not look for `.senso` up the
+directory tree, does not read `SENSO_DB` and does not accept `--db`. So one
+server can serve any number of projects, and their indexes are never mixed:
+the index of a folder holds only its files. A subfolder of an indexed project
+does not inherit the parent's index: `dir` must be the same folder that was
+indexed.
 
-| Flag | Default | Purpose |
-|---|---|---|
-| `--db <file>` | `""` | path to the database file |
+The command has no flags. `--db` is rejected as a usage error (exit code 2),
+as are more than one argument and a folder that does not exist.
 
-The server only reads the index; it never builds or updates it. Indexing
-stays with `senso index`, and there are no `index`, `rm` or `check` tools.
+Every tool takes a `dir` argument, the absolute path of the project folder. If
+the server was started with an argument (`senso mcp /path/to/project` or
+`senso mcp .`; the path is made absolute at startup), that folder is the
+default and `dir` can be omitted; an explicit `dir` overrides it. If the server
+was started without an argument, `dir` is required in every call. A relative
+`dir`, a folder that does not exist or a path to a file is a tool error.
 
-The database is looked up on every call the same way as for the other
-commands: `--db`, then the `SENSO_DB` variable, then `.senso/index.db`
-walking up from the working directory. The client chooses the server's
-working directory, so pass `--db` with an absolute path in the client
-configuration. An index created or updated after the server started is
-visible without restarting it.
-
-Tools (all are marked `readOnlyHint`):
+Tools:
 
 | Tool | Arguments | Response |
 |---|---|---|
-| `search` | `query` (required); `k` (default `10`); `mode`: `lexical` (default), `semantic` or `hybrid`; `path`, `ext`, `exclude` (comma-separated lists, as in the `search` flags); `max_per_file` | the same as `senso search --format json-v2`, including `relaxed`, `warnings` and `truncated` |
-| `show` | `ref` (required, `path#chunk` from a `search` result); `before`; `after` | the same as `senso show --json` |
-| `status` | none | the same as `senso status --json` |
+| `index` | `dir` | the same report as `senso index --report-json` |
+| `search` | `dir`; `query` (required); `k` (default `10`); `mode`: `lexical` (default), `semantic` or `hybrid`; `path`, `ext`, `exclude` (comma-separated lists, as in the `search` flags); `max_per_file` | the same as `senso search --format json-v2`, including `relaxed`, `warnings` and `truncated` |
+| `show` | `dir` (the same as in `search`); `ref` (required, `path#chunk` from a `search` result); `before`; `after` | the same as `senso show --json` |
+| `status` | `dir` | the same as `senso status --json` |
 
-The `semantic` and `hybrid` modes need an index built with
-`senso index --embed` and a reachable Ollama server (the address comes from
-`OLLAMA_HOST`, otherwise `http://localhost:11434`); the tool has no argument
-for the address.
+`search`, `show` and `status` are marked `readOnlyHint`. `index` is not
+read-only: it is marked `readOnlyHint=false`, `destructiveHint=false`,
+`idempotentHint=true`. The server runs `index` calls one at a time.
 
-Client configuration example (the `mcpServers` format used by Claude Desktop
-and other clients):
+Indexing and refreshing. `index` builds or updates the index of the folder; the
+first call creates `<dir>/.senso/` (with a `.gitignore` that contains `*`). It
+is incremental: only new and changed files are read, files deleted from disk
+are removed from the index. There is no automatic file watching: the index is
+refreshed only by an `index` call (or the `senso index` command). The
+`file_modified` and `file_missing` warnings in a `search` result mean that the
+index is out of date: call `index`. An index updated after the server started
+is visible to the next call without restarting it.
+
+Vectors. The `index` tool has no indexing parameters. A new database is built
+with the default settings of `senso index`, without vectors. An existing
+database is updated the way it was built: with the file selection and chunking
+rules stored in it, and, if it has vectors, with the same model through Ollama
+(the address comes from `OLLAMA_HOST`, otherwise `http://localhost:11434`). To
+give a project vectors or special selection rules, index it the first time with
+the CLI from the project folder, for example
+`cd /path/to/project && senso index --embed .`. When the index has vectors
+and Ollama is unreachable, `index` returns an error and leaves the index as it
+was. The `semantic` and `hybrid` modes of `search` need such an index and a
+reachable Ollama; the tool has no argument for the address.
+
+An index created by the `index` tool is an ordinary one: from the project
+folder the CLI commands (`senso search`, `senso status`, `senso index .`) work
+with it too, since they find `.senso` in the current directory.
+
+Client configuration examples (the `mcpServers` format used by Claude Desktop
+and other clients). One server for all projects, the agent passes `dir` in
+every call:
 
 ```json
 {
   "mcpServers": {
     "senso": {
       "command": "senso",
-      "args": ["mcp", "--db", "/abs/path/to/project/.senso/index.db"]
+      "args": ["mcp"]
     }
   }
 }
 ```
 
-Errors (no index, unknown `mode`, invalid glob, no such chunk, no vectors for
-`semantic`/`hybrid`) are returned as a tool error (`isError` with a text
-message); the session is not interrupted.
+A server of a single project:
+
+```json
+{
+  "mcpServers": {
+    "senso": {
+      "command": "senso",
+      "args": ["mcp", "/abs/path/to/project"]
+    }
+  }
+}
+```
+
+Errors are returned as a tool error (`isError` with a text message); the
+session is not interrupted. For a folder without an index, `search`, `show` and
+`status` return `folder <dir> is not indexed yet: call the index tool with this
+dir first`. Other errors: a missing or relative `dir`, an unknown `mode`, an
+invalid glob, no such chunk, no vectors for `semantic`/`hybrid`.
 
 ### `senso version` and `senso help`
 

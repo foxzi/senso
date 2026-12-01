@@ -89,10 +89,13 @@
   decisions, filtering `search` results by
   `--path`/`--ext`/`--exclude`/`--root`, post-processing the result list
   (`--deduplicate`, `--max-per-file`), human-readable and JSON output
-  formatting. `mcp.go` serves the `search`, `show` and `status` tools over
-  MCP on stdin/stdout through the official Go SDK
+  formatting. `mcp.go` serves the `index`, `search`, `show` and `status` tools
+  over MCP on stdin/stdout through the official Go SDK
   (`github.com/modelcontextprotocol/go-sdk`), reusing the same functions and
-  JSON structures as the commands of the same name.
+  JSON structures as the commands of the same name. The index is bound to the
+  project folder of the call (`dbpath.InDir`, `dbpath.CreateIn`): the server
+  does not search `.senso` up the tree and ignores `SENSO_DB`. Indexing goes
+  through `buildIndex`, the same as for `senso index`.
 - **`internal/i18n`** — picks the language of human-readable output
   (`Detect` reads `SENSO_LANG`/`LC_ALL`/`LC_MESSAGES`/`LANG`, `Set`
   applies it at startup, `T`/`Tf` pick and format a string). There is no

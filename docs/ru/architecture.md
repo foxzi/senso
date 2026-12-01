@@ -90,10 +90,13 @@
   переиндексировании файлов, фильтрация результатов `search` по
   `--path`/`--ext`/`--exclude`/`--root`, постобработка выдачи
   (`--deduplicate`, `--max-per-file`), форматирование текстового и
-  JSON-вывода. `mcp.go` отдаёт инструменты `search`, `show` и `status` по
-  MCP через stdin/stdout на официальном Go SDK
+  JSON-вывода. `mcp.go` отдаёт инструменты `index`, `search`, `show` и
+  `status` по MCP через stdin/stdout на официальном Go SDK
   (`github.com/modelcontextprotocol/go-sdk`), используя те же функции и
-  JSON-структуры, что и одноимённые команды.
+  JSON-структуры, что и одноимённые команды. Индекс привязан к папке проекта
+  из вызова (`dbpath.InDir`, `dbpath.CreateIn`): сервер не ищет `.senso` вверх
+  по дереву и игнорирует `SENSO_DB`. Индексация идёт через `buildIndex`, как
+  у `senso index`.
 - **`internal/i18n`** — выбирает язык человекочитаемого вывода (`Detect`
   по переменным `SENSO_LANG`/`LC_ALL`/`LC_MESSAGES`/`LANG`, `Set` для
   установки на старте, `T`/`Tf` для выбора и форматирования строки).

@@ -104,7 +104,7 @@ index is never committed by accident.
 | `status` | show index statistics (files, chunks, mode, size)       |
 | `check`  | check whether the index is up to date (exit code 3 if not) |
 | `rm`     | remove a file or a subtree from the index (disk untouched) |
-| `mcp`    | run an MCP server (tools `search`, `show`, `status`) on stdin/stdout |
+| `mcp`    | run an MCP server (tools `index`, `search`, `show`, `status`) on stdin/stdout |
 | `version`| print the binary version                               |
 | `help`   | print top-level usage                                   |
 
@@ -115,8 +115,10 @@ senso show --json '/docs/specification.docx#4'  # read the stored chunk text by 
 senso check --quiet || senso index .            # reindex only when the index is out of date
 ```
 
-`senso mcp` exposes `search`, `show` and `status` to MCP clients as read-only
-tools; see [`docs/en/usage.md`](docs/en/usage.md#senso-mcp-flags).
+`senso mcp [dir]` exposes the tools `index`, `search`, `show` and `status` to
+MCP clients. Every project folder has its own index in `<dir>/.senso/index.db`,
+so one server can serve many projects; see
+[`docs/en/usage.md`](docs/en/usage.md#senso-mcp-dir).
 
 The recommended loop for an AI agent is `search` -> `show` -> read the file,
 described in "Using senso from a local AI agent"
