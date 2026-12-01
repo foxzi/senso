@@ -50,8 +50,9 @@ look into subdirectories. To avoid any doubt about where the database
 ended up, `index` prints a `database: <path>` line to stderr
 (`база: <путь>` in the Russian locale).
 
-`search`, `status` and `rm` never create the database — if it is not
-found, they fail with exit code 1. This also applies to an explicit
+`search`, `show`, `status` and `rm` never create the database — if it is
+not found, they fail with exit code 1 (`check` reports a missing index with
+its own exit code 3, see below). This also applies to an explicit
 `--db /path/with/a/typo.db`: senso checks that the file exists before
 opening it. Without that check, the SQLite driver would silently create an
 empty database, and instead of a clear "index not found" error you would
@@ -212,7 +213,9 @@ search results refer to the extracted text, not to the original file. In
 query matches neighbouring values of a row next to each other; the same
 holds for tables placed on a slide. The
 legacy `.doc` format (Word 97-2003) is not supported; convert such files
-to `.docx` or `.rtf`.
+to `.docx` or `.rtf`. Text is not extracted from PDF either: a PDF is
+treated like any other file and is normally skipped as binary (`binary` in
+the report).
 
 Zip-based documents are unpacked within a memory budget: 50 bytes of
 content per byte of the file, and never less than 32 MiB. A file that
@@ -384,7 +387,7 @@ Flags:
 | `--semantic` | `false` | search by vectors instead of lexical search (requires an index built with `senso index --embed` and a reachable Ollama) |
 | `--hybrid` | `false` | combine lexical and semantic results (same requirements as `--semantic`; cannot be used together with it) |
 | `--ollama <url>` | `$OLLAMA_HOST` or `http://localhost:11434` | Ollama server address (relevant with `--semantic` and `--hybrid`) |
-| `--query-prefix <s>` | `""` | prefix for the search query (relevant with `--semantic` and `--hybrid`) |
+| `--query-prefix <s>` | `""` | prefix for the search query (relevant with `--semantic` and `--hybrid`); when empty, the prefix saved by `senso index --embed --query-prefix` is used |
 
 Examples:
 
@@ -539,7 +542,7 @@ Top-level fields:
 |---|---|
 | `schema` | response schema version, currently `2` |
 | `mode` | search mode: `lexical`, `semantic` or `hybrid` |
-| `query` | the query as senso parsed it |
+| `query` | the query as it was given |
 | `filters` | restrictions applied to the results |
 | `results` | results in output order |
 | `warnings` | warnings about the results; the field is always present, an empty list means there is nothing to report |
@@ -576,6 +579,9 @@ Warning codes:
 |---|---|
 | `file_modified` | the file changed after indexing, the text comes from the index; run `senso index` |
 | `file_missing` | the file is no longer on disk, the text comes from the index |
+
+Each warning is an object with the fields `code`, `path` (the absolute path
+of the file) and `message`.
 
 A warning is reported once per file, even when several chunks of that file
 are in the results.
@@ -822,7 +828,8 @@ same text (`touch`, `git checkout`, reinstalled dependencies) is not
 reported as changed. The decision is made by the same function that
 indexing uses, so `check` cannot disagree with `index` about a file.
 
-Exit codes: `0` — the index is up to date; `3` — the index is out of date;
+Exit codes: `0` — the index is up to date; `3` — the index is out of date
+or not built yet;
 `1` — the check itself failed (for example a corrupted database); `2` —
 argument parsing error. The dedicated code `3` exists so that an agent can
 tell "time to reindex" from "the check broke".
@@ -888,7 +895,7 @@ nothing is simply known about such a file.
 
 ```sh
 $ senso check --json --quiet
-{"fresh":false,"mode":"mtime","scanned":3,"unchanged":1,"changed":1,"missing":0,"unindexed":1,"excluded":0,"files":[{"path":"/tmp/docdemo/a.txt","status":"changed"},{"path":"/tmp/docdemo/c.txt","status":"unindexed"}],"issues":[],"failed":[],"indexed_at":"2026-08-18T20:27:55+03:00","model":"","chunker":"auto","vectors":false,"database":"/tmp/docdemo/.senso/index.db"}
+{"fresh":false,"mode":"mtime","scanned":3,"unchanged":1,"changed":1,"missing":0,"unindexed":1,"skipped":0,"excluded":0,"files":[{"path":"/tmp/docdemo/a.txt","status":"changed"},{"path":"/tmp/docdemo/c.txt","status":"unindexed"}],"issues":[],"failed":[],"indexed_at":"2026-08-18T20:27:55+03:00","model":"","chunker":"auto","vectors":false,"database":"/tmp/docdemo/.senso/index.db"}
 ```
 
 ### `senso rm <path>`
@@ -1083,7 +1090,7 @@ separately or dropped with `2>/dev/null`.
 | `0` | success |
 | `1` | runtime failure: index not found, database error, unreachable Ollama, indexing error |
 | `2` | invalid command-line arguments |
-| `3` | `check`: the index is out of date (an answer, not a failure) |
+| `3` | `check`: the index is out of date or not built yet (an answer, not a failure) |
 | `130` | interrupted by a signal (Ctrl+C) |
 
 ### Error codes of `search --format json-v2`
@@ -1122,10 +1129,18 @@ senso is built for an agent with a limited context window: instead of reading
 the whole repository it gets a short list of places where the answer is
 likely, and pulls the text in portions.
 
-The recommended loop is `search` -> `show` -> read the file:
+An agent connected through MCP calls the tools `index`, `search`, `show` and
+`status` instead of the commands below, see `senso mcp [dir]` above; the loop
+and the response format are the same. A ready-made agent skill covering both
+ways is in `skills/senso/SKILL.md` of the repository.
+
+The recommended loop is `search` -> `show` -> read the file. Run the
+commands from the project root: `.senso` is created in the current
+directory, not in the indexed path.
 
 ```sh
-# 1. Is the index fresh? Exit code 3 means "out of date", so re-index.
+# 1. Is the index fresh? Exit code 3 means "out of date or not built", so
+#    re-index.
 senso check --quiet || senso index --quiet .
 
 # 2. Find the places that may hold the answer. json-v2 gives refs for show.
@@ -1160,7 +1175,7 @@ What to do with the `warnings` field in `json-v2`:
 | Code | Meaning | What the agent should do |
 |---|---|---|
 | `file_modified` | the file changed after indexing | the chunk text may be stale: read the file from disk or re-index |
-| `file_missing` | the file is gone from disk | the result points at a deleted file, ignore it and re-index (`senso index --prune`) |
+| `file_missing` | the file is gone from disk | the result points at a deleted file, ignore it and re-index (`senso index`) |
 
 Other things worth knowing:
 
@@ -1304,7 +1319,7 @@ indexed database or unexpectedly returning a different kind of result.
 - Databases created by previous versions of senso are incompatible with
   the current schema (the schema version is now 5). Any command
   (`index`, `search`, `status`, `rm`) refuses to work with such a
-  database, exiting with code 1 and a message like "database was created
-  by an incompatible senso version (schema 3, need 4), remove the .senso
-  directory and re-index" — fixed by removing the `.senso` directory and
+  database, exiting with code 1 and a message like "database created
+  by an incompatible senso version (schema 4, requires 5), delete the .senso
+  directory and reindex" — fixed by removing the `.senso` directory and
   re-indexing; there is no on-the-fly schema migration.
