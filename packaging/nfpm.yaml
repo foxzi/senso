@@ -13,7 +13,7 @@ description: |
   Works fully offline: full-text search runs on SQLite FTS5, with an optional
   semantic mode through a local Ollama server.
 vendor: Sergei Vorontsov
-homepage: https://github.com/foxzi/senso
+homepage: https://github.com/nemoagent/senso
 license: MIT
 
 contents:
